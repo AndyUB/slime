@@ -17,7 +17,7 @@ from slime.utils.logging_utils import configure_logger
 logger = logging.getLogger(__name__)
 
 
-def reset_arg(parser, name, **kwargs):
+def reset_arg(parser: argparse.ArgumentParser, name: str, **kwargs) -> None:
     """
     Reset the default value of a Megatron argument.
     :param parser: The argument parser.
@@ -416,7 +416,7 @@ def get_slime_extra_args_provider(add_custom_arguments=None):
             return parser
 
         # data
-        def add_data_arguments(parser):
+        def add_data_arguments(parser: argparse.ArgumentParser):
             # dataset
             # TODO: maybe add an num_epoch and calculate the num_rollout from buffer
             parser.add_argument(

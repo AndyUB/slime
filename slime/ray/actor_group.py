@@ -29,8 +29,8 @@ class RayTrainGroup:
     def __init__(
         self,
         args,
-        num_nodes,
-        num_gpus_per_node,
+        num_nodes: int,
+        num_gpus_per_node: int,
         pg: tuple[PlacementGroup, list[int]],
         num_gpus_per_actor: float = 1,
         role: str = "actor",
@@ -43,12 +43,17 @@ class RayTrainGroup:
         # Allocate the GPUs for actors w/o instantiating them
         self._allocate_gpus_for_actor(pg, num_gpus_per_actor)
 
-    def _allocate_gpus_for_actor(self, pg, num_gpus_per_actor):
+    def _allocate_gpus_for_actor(
+        self,
+        pg: tuple[PlacementGroup, list[int]],
+        num_gpus_per_actor: float,
+    ):
         world_size = self._num_nodes * self._num_gpus_per_node
 
         # Use placement group to lock resources for models of same type
         assert pg is not None
         pg, reordered_bundle_indices = pg
+        # pg: PlacementGroup
 
         env_vars = {
             # because sglang will always set NCCL_CUMEM_ENABLE to 0
@@ -75,6 +80,7 @@ class RayTrainGroup:
         if self.args.use_routing_replay:
             env_vars["ENABLE_ROUTING_REPLAY"] = "1"
 
+        # Default train_backend is megatron
         backend = self.args.train_backend
         if backend == "megatron":
             from slime.backends.megatron_utils import MegatronTrainRayActor

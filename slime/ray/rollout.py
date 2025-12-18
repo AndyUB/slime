@@ -48,25 +48,42 @@ class RolloutManager:
         init_tracking(args, primary=False, router_addr=f"http://{args.sglang_router_ip}:{args.sglang_router_port}")
         init_http_client(args)
 
+        # Default data_source_path is slime.rollout.data_source.RolloutDataSourceWithBuffer
+        # from slime.rollout.data_source import RolloutDataSourceWithBuffer
+        # data_source_cls = RolloutDataSourceWithBuffer
         data_source_cls = load_function(self.args.data_source_path)
         self.data_source = data_source_cls(args)
 
+        # Default rollout_function_path is slime.rollout.sglang_rollout.generate_rollout
+        # from slime.rollout.sglang_rollout import generate_rollout
+        # self.generate_rollout = generate_rollout
         self.generate_rollout = load_function(self.args.rollout_function_path)
+        # Default eval_function_path is the same as rollout_function_path
         self.eval_generate_rollout = load_function(self.args.eval_function_path)
+        # Default custom_reward_post_process_path is None
         self.custom_reward_post_process_func = None
         if self.args.custom_reward_post_process_path is not None:
             self.custom_reward_post_process_func = load_function(self.args.custom_reward_post_process_path)
         logger.info(f"import {self.args.rollout_function_path} as generate_rollout function.")
         logger.info(f"import {self.args.eval_function_path} as eval_generate_rollout function.")
 
+        # self.all_rollout_engines: list[ray.actor.ActorHandle[SGLangEngine]]
         if self.args.debug_train_only:
             self.all_rollout_engines = []
         else:
+            # Default rollout_num_gpus_per_engine is 1
+            # Default num_gpus_per_node is 8
+            # => Default num_gpu_per_engine is 1
             num_gpu_per_engine = min(args.rollout_num_gpus_per_engine, args.num_gpus_per_node)
+            # => Default num_engines is rollout_num_gpus
+            # Note: If colocate, rollout_num_gpus = actor_num_nodes * actor_num_gpus_per_node
+            # I.e., rollout_num_gpus = number of training GPUs
             num_engines = args.rollout_num_gpus // num_gpu_per_engine
             self.all_rollout_engines = [None] * num_engines
         self.num_new_engines = init_rollout_engines(args, pg, self.all_rollout_engines)
+        # Default nodes_per_engine is 1
         self.nodes_per_engine = max(1, args.rollout_num_gpus_per_engine // args.num_gpus_per_node)
+        # self.rollout_engine_lock: ray.actor.ActorHandle[Lock]
         self.rollout_engine_lock = Lock.options(num_cpus=1, num_gpus=0).remote()
 
         self._metric_checker = MetricChecker.maybe_create(args)
@@ -78,6 +95,7 @@ class RolloutManager:
             self._metric_checker.dispose()
 
     # TODO maybe rename "rollout_engines" and "all_rollout_engines" later
+    # Default rollout_engines is the same as all_rollout_engines
     @property
     def rollout_engines(self):
         # when doing multi-node serving, we will only send request to node-0 for each engine.
@@ -402,6 +420,7 @@ def init_rollout_engines(args, pg, all_rollout_engines):
 
     # TODO: don't ray.get here to overlap train actor init with rollout engine init.
     # somehow if we don't sync here, the --debug-rollout-only mode will crash.
+    # SGLangEngine.init
     init_handles = [engine.init.remote(**(addr_and_ports[rank])) for rank, engine in rollout_engines]
     ray.get(init_handles)
 

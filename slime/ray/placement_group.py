@@ -125,10 +125,12 @@ def allocate_train_group(args, num_nodes, num_gpus_per_node, pg):
 def create_training_models(args, pgs, rollout_manager):
     actor_model = allocate_train_group(
         args=args,
+        # Default actor_num_nodes is 1
         num_nodes=args.actor_num_nodes,
         num_gpus_per_node=args.actor_num_gpus_per_node,
         pg=pgs["actor"],
     )
+    # use_critic is only True when advantage_estimator is "ppo"
     if args.use_critic:
         critic_model = allocate_train_group(
             args=args,
@@ -169,6 +171,7 @@ def create_rollout_manager(args, pg):
     num_rollout_per_epoch = None
     if args.num_rollout is None:
         num_rollout_per_epoch = ray.get(rollout_manager.get_num_rollout_per_epoch.remote())
+        # num_rollout_per_epoch = len(dataset) // rollout_batch_size
         args.num_rollout = num_rollout_per_epoch * args.num_epoch
         assert args.num_rollout > 0
 
