@@ -68,7 +68,8 @@ class MegatronTrainRayActor(TrainRayActor):
                 self.tokenizer = AutoTokenizer.from_pretrained(self.args.hf_checkpoint, trust_remote_code=True)
             dist.barrier(group=get_gloo_group())
 
-        self.train_parallel_config = {
+        # Used in super().set_rollout_manager()
+        self.train_parallel_config: dict[str, int] = {
             "dp_size": mpu.get_data_parallel_world_size(with_context_parallel=False),
         }
         dist.barrier(group=get_gloo_group())

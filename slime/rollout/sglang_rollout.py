@@ -45,6 +45,9 @@ class GenerateState(metaclass=SingletonMeta):
         self.tokenizer = load_tokenizer(args.hf_checkpoint, trust_remote_code=True)
         self.processor = load_processor(args.hf_checkpoint, trust_remote_code=True)
 
+        # sglang_server_concurrency defaults to 512
+        # rollout_num_gpus_per_engine defaults to 1
+        # => semaphore defaults to 512 * rollout_num_gpus
         self.semaphore = asyncio.Semaphore(
             args.sglang_server_concurrency * args.rollout_num_gpus // args.rollout_num_gpus_per_engine
         )
@@ -64,6 +67,9 @@ class GenerateState(metaclass=SingletonMeta):
             sampling_seed_base = args.rollout_seed
             self.group_sampling_seeds = [sampling_seed_base + i for i in range(args.n_samples_per_prompt)]
 
+        self.remaining_batch_size: int = 0
+        self.pendings: set[asyncio.Task] = set()
+        self.aborted: bool = False
         self.reset()
 
     def reset(self) -> None:
@@ -339,6 +345,7 @@ async def generate_rollout_async(
     state = GenerateState(args)
 
     # instantiate data filters
+    # dynamic_sampling_filter_path defaults to None
     dynamic_filter = (
         load_function(args.dynamic_sampling_filter_path) if args.dynamic_sampling_filter_path is not None else None
     )
@@ -355,6 +362,7 @@ async def generate_rollout_async(
     while len(data) < target_data_size:
         while state.remaining_batch_size < target_data_size:
             # get samples from the buffer and submit the generation requests.
+            # over_sampling_batch_size defaults to rollout_batch_size
             samples = data_source(args.over_sampling_batch_size)
             state.submit_generate_tasks(samples)
 

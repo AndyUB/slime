@@ -55,8 +55,8 @@ class RolloutManager:
         self.data_source = data_source_cls(args)
 
         # Default rollout_function_path is slime.rollout.sglang_rollout.generate_rollout
-        # from slime.rollout.sglang_rollout import generate_rollout
-        # self.generate_rollout = generate_rollout
+        from slime.rollout.sglang_rollout import generate_rollout
+        self.generate_rollout = generate_rollout
         self.generate_rollout = load_function(self.args.rollout_function_path)
         # Default eval_function_path is the same as rollout_function_path
         self.eval_generate_rollout = load_function(self.args.eval_function_path)
@@ -418,6 +418,7 @@ def init_rollout_engines(args, pg, all_rollout_engines):
             args=args, num_engines=num_engines, rollout_engines=rollout_engines
         )
 
+    # rollout_engines: list[tuple[int, SGLangEngine]]
     # TODO: don't ray.get here to overlap train actor init with rollout engine init.
     # somehow if we don't sync here, the --debug-rollout-only mode will crash.
     # SGLangEngine.init

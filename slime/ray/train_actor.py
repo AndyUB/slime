@@ -38,6 +38,8 @@ class TrainRayActor(RayActor):
                 start_port=random.randint(20000, 21000)
             )
 
+        # self.train_parallel_config: dict[str, int]
+
         os.environ["MASTER_ADDR"] = self.master_addr
         os.environ["MASTER_PORT"] = str(self.master_port)
         os.environ["WORLD_SIZE"] = str(self._world_size)
