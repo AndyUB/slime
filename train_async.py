@@ -130,6 +130,50 @@ def _async_loop_minimal_unrolled(
     ray.get(rollout_manager.dispose.remote())
 
 
+def rollout_only(
+    rollout_manager: RolloutManager,
+    args: argparse.Namespace,
+    num_warmups: int,
+    num_benchmarks: int,
+) -> None:
+    import time
+    import numpy as np
+
+    rollout_id = args.start_rollout_id
+    rollout_times = []
+    for i in range(num_warmups + num_benchmarks):
+        start_time = time.perf_counter()
+        rollout_data_next_future = rollout_manager.generate.remote(args.start_rollout_id)
+        # Sync the first generation
+        ray.get(rollout_data_next_future)
+        end_time = time.perf_counter()
+        elapse = end_time - start_time
+
+        is_warmup = i < num_warmups
+        label = "Warmup" if is_warmup else "Benchmark"
+        print(f"{label}#{i+1} rollout_id={rollout_id} time={elapse:.4f} secs")
+        if rollout_id >= num_warmups:
+            rollout_times.append(elapse)
+    avg_time, std_time = np.mean(rollout_times), np.std(rollout_times)
+    avg_tput = args.global_batch_size / avg_time
+    # avg plus minus std
+    print(f"[Result] avg time: {avg_time:.4f}(±{std_time:.4f}) secs, tput: {avg_tput:.2f} samples/sec")
+    ray.get(rollout_manager.dispose.remote())
+
+
+def rollout_main():
+    args = parse_args()
+    configure_logger()
+    # allocate the GPUs
+    pgs = create_placement_groups(args)
+    # init_tracking(args)
+
+    # create the rollout manager, with sglang engines inside.
+    # need to initialize rollout manager first to calculate num_rollout
+    rollout_manager, num_rollout_per_epoch = create_rollout_manager(args, pgs["rollout"])
+    rollout_only(rollout_manager, args, num_warmups=5, num_benchmarks=20)
+
+
 if __name__ == "__main__":
     args = parse_args()
     train(args)
