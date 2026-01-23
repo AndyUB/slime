@@ -83,6 +83,38 @@ def get_slime_extra_args_provider(add_custom_arguments=None):
                 ),
             )
             parser.add_argument(
+                "--enable-elastic-actors",
+                action="store_true",
+                default=False,
+                help=(
+                    "Allow a subset of training actors to temporarily switch into rollout mode to help when rollout "
+                    "generation is backlogged."
+                ),
+            )
+            parser.add_argument(
+                "--elastic-actor-ranks",
+                type=str,
+                default="",
+                help=(
+                    "Comma-separated list of actor ranks that are allowed to become elastic. "
+                    "These ranks are local to the actor group (0-indexed)."
+                ),
+            )
+            parser.add_argument(
+                "--elastic-wait-timeout",
+                type=float,
+                default=0.5,
+                help=(
+                    "Seconds to wait for rollout generation before requesting elastic actors to help with rollout."
+                ),
+            )
+            parser.add_argument(
+                "--elastic-rollout-num-gpus-per-engine",
+                type=int,
+                default=1,
+                help="Number of GPUs an elastic rollout helper should allocate when spinning up a temporary server.",
+            )
+            parser.add_argument(
                 "--offload",
                 action="store_true",
                 default=False,
@@ -1510,6 +1542,11 @@ def slime_validate_args(args):
         args.offload_train = False
     if args.offload_rollout is None:
         args.offload_rollout = False
+
+    if args.elastic_actor_ranks:
+        args.elastic_actor_ranks = [int(x) for x in args.elastic_actor_ranks.split(",")]
+    else:
+        args.elastic_actor_ranks = []
 
     if args.eval_function_path is None:
         args.eval_function_path = args.rollout_function_path

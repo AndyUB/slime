@@ -1,5 +1,7 @@
+import copy
 import logging
 import os
+import random
 import socket
 from argparse import Namespace
 from contextlib import nullcontext
@@ -12,11 +14,13 @@ from ray.actor import ActorHandle
 from torch_memory_saver import torch_memory_saver
 from transformers import AutoConfig, AutoTokenizer
 
+from slime.backends.sglang_utils.sglang_engine import SGLangEngine
 from slime.ray.train_actor import TrainRayActor
 from slime.utils import train_dump_utils
 from slime.utils.context_utils import with_defer
 from slime.utils.data import process_rollout_data
 from slime.utils.distributed_utils import get_gloo_group, init_process_group
+from slime.utils.http_utils import _wrap_ipv6, find_available_port, get_host_info
 from slime.utils.memory_utils import clear_memory, print_memory
 from slime.utils.ray_utils import Box
 from slime.utils.reloadable_process_group import destroy_process_groups, monkey_patch_torch_dist, reload_process_groups
@@ -151,6 +155,117 @@ class MegatronTrainRayActor(TrainRayActor):
         self.prof.on_init_end()
 
         return start_rollout_id
+
+    # Elastic actor helpers
+    def _ensure_elastic_engine(self):
+        if getattr(self, "elastic_engine", None) is None:
+            raise RuntimeError("Elastic engine not initialized.")
+
+    def start_elastic_rollout(self, rollout_manager=None):
+        if not self.args.enable_elastic_actors:
+            return None
+
+        if getattr(self, "elastic_engine", None) is not None:
+            return getattr(self, "elastic_engine_info", None)
+
+        if not self.args.offload_train:
+            logger.warning("Elastic actors require --offload-train to be set to safely free GPU memory.")
+            return None
+
+        if self.args.sglang_router_ip is None or self.args.sglang_router_port is None:
+            raise RuntimeError("Router endpoint is not initialized; cannot start elastic rollout server.")
+
+        if self.args.offload_train:
+            self.sleep()
+        else:
+            clear_memory(clear_host_memory=True)
+
+        elastic_args = copy.deepcopy(self.args)
+        elastic_args.rollout_num_gpus_per_engine = max(1, self.args.elastic_rollout_num_gpus_per_engine)
+        elastic_args.rollout_num_gpus = elastic_args.rollout_num_gpus_per_engine
+        elastic_args.num_gpus_per_node = max(1, elastic_args.rollout_num_gpus_per_engine)
+        elastic_args.offload_rollout = True
+
+        host = _wrap_ipv6(get_host_info()[1])
+        port = find_available_port(random.randint(15000, 20000))
+        nccl_port = find_available_port(random.randint(20001, 25000))
+        dist_port = find_available_port(random.randint(25001, 30000))
+        dist_init_addr = f"{host}:{dist_port}"
+
+        self.elastic_engine = SGLangEngine(elastic_args, rank=0)
+        self.elastic_engine.init(dist_init_addr=dist_init_addr, port=port, nccl_port=nccl_port, host=host)
+        self.elastic_engine_info = {"host": host, "port": port}
+
+        if rollout_manager is not None:
+            ray.get(rollout_manager.register_elastic_engine.remote(self))
+            rollout_engines, rollout_engine_lock, _ = ray.get(rollout_manager.get_rollout_engines_and_lock.remote())
+            self.weight_updater.connect_rollout_engines(rollout_engines, rollout_engine_lock)
+            with torch_memory_saver.disable() if self.args.offload_train else nullcontext():
+                self.weight_updater.update_weights()
+
+        return self.elastic_engine_info
+
+    def stop_elastic_rollout(self, rollout_manager=None):
+        if getattr(self, "elastic_engine", None) is None:
+            return
+        try:
+            self.elastic_engine.shutdown()
+        finally:
+            if rollout_manager is not None:
+                ray.get(rollout_manager.unregister_elastic_engine.remote(self))
+                if hasattr(self, "weight_updater"):
+                    rollout_engines, rollout_engine_lock, _ = ray.get(
+                        rollout_manager.get_rollout_engines_and_lock.remote()
+                    )
+                    self.weight_updater.connect_rollout_engines(rollout_engines, rollout_engine_lock)
+            self.elastic_engine = None
+            self.elastic_engine_info = None
+            if self.args.offload_train:
+                self.wake_up()
+
+    # proxy methods to mimic rollout engine interface
+    def pause_generation(self):
+        self._ensure_elastic_engine()
+        return self.elastic_engine.pause_generation()
+
+    def continue_generation(self):
+        self._ensure_elastic_engine()
+        return self.elastic_engine.continue_generation()
+
+    def flush_cache(self):
+        self._ensure_elastic_engine()
+        return self.elastic_engine.flush_cache()
+
+    def update_weights_from_distributed(
+        self, names, dtypes, shapes, group_name, flush_cache=False, weight_version: str | None = None
+    ):
+        self._ensure_elastic_engine()
+        return self.elastic_engine.update_weights_from_distributed(
+            names, dtypes, shapes, group_name, flush_cache=flush_cache, weight_version=weight_version
+        )
+
+    def init_weights_update_group(self, master_address, master_port, rank_offset, world_size, group_name, backend):
+        self._ensure_elastic_engine()
+        return self.elastic_engine.init_weights_update_group(
+            master_address, master_port, rank_offset, world_size, group_name, backend
+        )
+
+    def destroy_weights_update_group(self, group_name):
+        if getattr(self, "elastic_engine", None) is None:
+            return
+        return self.elastic_engine.destroy_weights_update_group(group_name)
+
+    def release_memory_occupation(self):
+        self._ensure_elastic_engine()
+        return self.elastic_engine.release_memory_occupation()
+
+    def resume_memory_occupation(self, tags: list[str] = None):
+        self._ensure_elastic_engine()
+        return self.elastic_engine.resume_memory_occupation(tags=tags)
+
+    def check_weights(self, action: str):
+        self._ensure_elastic_engine()
+        return self.elastic_engine.check_weights(action=action)
 
     @timer
     def sleep(self) -> None:

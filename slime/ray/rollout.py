@@ -68,6 +68,7 @@ class RolloutManager:
         self.num_new_engines = init_rollout_engines(args, pg, self.all_rollout_engines)
         self.nodes_per_engine = max(1, args.rollout_num_gpus_per_engine // args.num_gpus_per_node)
         self.rollout_engine_lock = Lock.options(num_cpus=1, num_gpus=0).remote()
+        self.elastic_engines: list[Any] = []
 
         self._metric_checker = MetricChecker.maybe_create(args)
         if self.args.use_fault_tolerance:
@@ -84,7 +85,8 @@ class RolloutManager:
         return self.all_rollout_engines[:: self.nodes_per_engine]
 
     def get_rollout_engines_and_lock(self):
-        return self.rollout_engines, self.rollout_engine_lock, self.num_new_engines
+        engines = self.rollout_engines + self.elastic_engines
+        return engines, self.rollout_engine_lock, self.num_new_engines
 
     def get_num_rollout_per_epoch(self):
         assert self.args.rollout_global_dataset
@@ -133,6 +135,16 @@ class RolloutManager:
 
     def check_weights(self, action: str):
         return ray.get([engine.check_weights.remote(action=action) for engine in self.rollout_engines])
+
+    def register_elastic_engine(self, engine: Any):
+        if engine not in self.elastic_engines:
+            self.elastic_engines.append(engine)
+        self.num_new_engines = len(self.elastic_engines)
+        return len(self.elastic_engines)
+
+    def unregister_elastic_engine(self, engine: Any):
+        self.elastic_engines = [item for item in self.elastic_engines if item != engine]
+        self.num_new_engines = len(self.elastic_engines)
 
     def _get_rollout_data(self, rollout_id):
         if self.args.load_debug_rollout_data:

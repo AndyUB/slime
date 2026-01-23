@@ -33,7 +33,7 @@ def train(args):
     for rollout_id in range(args.start_rollout_id, args.num_rollout):
         # Sync the last generation
         if rollout_data_next_future is not None:
-            rollout_data_curr_ref = ray.get(rollout_data_next_future)
+            rollout_data_curr_ref = actor_model.await_rollout_with_elastic(rollout_data_next_future, rollout_manager)
 
         # Start the next rollout early.
         if rollout_id + 1 < args.num_rollout:

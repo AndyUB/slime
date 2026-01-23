@@ -1,4 +1,5 @@
 import os
+from typing import Sequence
 
 import ray
 from ray.util.placement_group import PlacementGroup
@@ -42,6 +43,8 @@ class RayTrainGroup:
 
         # Allocate the GPUs for actors w/o instantiating them
         self._allocate_gpus_for_actor(pg, num_gpus_per_actor)
+        self._elastic_ranks: list[int] = list(self.args.elastic_actor_ranks) if self.args.enable_elastic_actors else []
+        self._elastic_enabled: bool = False
 
     def _allocate_gpus_for_actor(self, pg, num_gpus_per_actor):
         world_size = self._num_nodes * self._num_gpus_per_node
@@ -142,3 +145,49 @@ class RayTrainGroup:
 
     def set_rollout_manager(self, rollout_manager):
         return ray.get([actor.set_rollout_manager.remote(rollout_manager) for actor in self._actor_handlers])
+
+    def await_rollout_with_elastic(self, rollout_future, rollout_manager):
+        """
+        Wait for rollout data; if it stalls and elastic actors are enabled, temporarily switch a subset
+        of training actors into rollout mode to help generation.
+        """
+        if rollout_future is None:
+            return None
+
+        if not self.args.enable_elastic_actors or not self._elastic_ranks:
+            return ray.get(rollout_future)
+
+        ready, _ = ray.wait([rollout_future], timeout=self.args.elastic_wait_timeout)
+        if ready:
+            return ray.get(ready[0])
+
+        self._enable_elastic_mode(rollout_manager)
+        try:
+            return ray.get(rollout_future)
+        finally:
+            self._disable_elastic_mode(rollout_manager)
+
+    def _enable_elastic_mode(self, rollout_manager):
+        if self._elastic_enabled:
+            return
+        handles: list[ray.actor.ActorHandle] = []
+        for idx in self._elastic_ranks:
+            if idx < len(self._actor_handlers):
+                handles.append(self._actor_handlers[idx])
+        if not handles:
+            return
+
+        results = ray.get([handle.start_elastic_rollout.remote(rollout_manager) for handle in handles])
+        if any(result is not None for result in results):
+            self._elastic_enabled = True
+
+    def _disable_elastic_mode(self, rollout_manager):
+        if not self._elastic_enabled:
+            return
+        handles: Sequence[ray.actor.ActorHandle] = []
+        for idx in self._elastic_ranks:
+            if idx < len(self._actor_handlers):
+                handles.append(self._actor_handlers[idx])
+        if handles:
+            ray.get([handle.stop_elastic_rollout.remote(rollout_manager) for handle in handles])
+        self._elastic_enabled = False
