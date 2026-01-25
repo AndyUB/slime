@@ -320,6 +320,7 @@ class MegatronTrainRayActor(TrainRayActor):
 
         with timer("data_preprocess"):
             rollout_data = self._get_rollout_data(rollout_data_ref)
+            return
             if self.args.debug_rollout_only:
                 log_rollout_data(rollout_id, self.args, rollout_data)
                 return

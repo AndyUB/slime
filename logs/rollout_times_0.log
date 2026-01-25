@@ -1,0 +1,8 @@
+Warmup#1 rollout_id=0 time=265.8695 secs
+Warmup#2 rollout_id=0 time=268.9683 secs
+Benchmark#3 rollout_id=0 time=281.1423 secs
+Benchmark#4 rollout_id=0 time=253.2621 secs
+Benchmark#5 rollout_id=0 time=278.1209 secs
+Benchmark#6 rollout_id=0 time=296.7097 secs
+Benchmark#7 rollout_id=0 time=271.8053 secs
+[Result] avg time: 276.2081(±14.1012) secs, tput: 0.9268 samples/sec
