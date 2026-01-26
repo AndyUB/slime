@@ -1,0 +1,8 @@
+Warmup#1 time=534.0412 secs
+Warmup#2 time=531.3158 secs
+Benchmark#3 time=562.2097 secs
+Benchmark#4 time=547.1813 secs
+Benchmark#5 time=537.4209 secs
+Benchmark#6 time=519.1039 secs
+Benchmark#7 time=510.8495 secs
+[Result] avg time: 535.3531(±18.6007) secs, tput: 0.96 samples/sec

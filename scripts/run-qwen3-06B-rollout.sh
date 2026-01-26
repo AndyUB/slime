@@ -1,4 +1,6 @@
 #!/bin/bash
+x="$1"
+y=$((8 * x))
 
 # for rerun the task
 pkill -9 sglang
@@ -46,11 +48,11 @@ ROLLOUT_ARGS=(
    --rollout-shuffle
    --rm-type deepscaler
    --num-rollout 2
-   --rollout-batch-size 32
+   --rollout-batch-size "$x"
    --n-samples-per-prompt 8
    --rollout-max-response-len 8192
    --rollout-temperature 1
-   --global-batch-size 256
+   --global-batch-size "$y"
    --balance-data
 )
 
@@ -141,8 +143,8 @@ ray job submit --address="http://127.0.0.1:8265" \
    --actor-num-nodes 1 \
    --actor-num-gpus-per-node $TRAINING_GPU \
    --rollout-num-gpus $INFERENCE_GPU \
-   ${MODEL_ARGS[@]} \
-   ${CKPT_ARGS[@]} \
+   "${MODEL_ARGS[@]}" \
+   "${CKPT_ARGS[@]}" \
    ${ROLLOUT_ARGS[@]} \
    ${OPTIMIZER_ARGS[@]} \
    ${GRPO_ARGS[@]} \
