@@ -260,6 +260,15 @@ def get_slime_extra_args_provider(add_custom_arguments=None):
                 ),
             )
             parser.add_argument(
+                "--rollout-length-log-path",
+                type=str,
+                default=None,
+                help=(
+                    "Append per-sample rollout length records to this JSONL file. "
+                    "Each line includes rollout_id, sample indices, response_length, total_length, and status."
+                ),
+            )
+            parser.add_argument(
                 "--rollout-stop-token-ids",
                 type=int,
                 nargs="+",

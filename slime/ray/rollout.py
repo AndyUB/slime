@@ -1,3 +1,4 @@
+import json
 import logging
 import multiprocessing
 import random
@@ -572,6 +573,7 @@ def _log_rollout_data(rollout_id, args, samples, rollout_extra_metrics, rollout_
 
     log_dict = {**(rollout_extra_metrics or {})}
     response_lengths = [sample.effective_response_length for sample in samples]
+    _write_rollout_length_log(args, rollout_id, samples)
     log_dict["perf/rollout_time"] = rollout_time
     if args.rollout_num_gpus:
         log_dict["perf/tokens_per_gpu_per_sec"] = sum(response_lengths) / rollout_time / args.rollout_num_gpus
@@ -581,6 +583,25 @@ def _log_rollout_data(rollout_id, args, samples, rollout_extra_metrics, rollout_
     step = compute_rollout_step(args, rollout_id)
     log_dict["rollout/step"] = step
     tracking_utils.log(args, log_dict, step_key="rollout/step")
+
+
+def _write_rollout_length_log(args, rollout_id: int, samples: list[Sample]) -> None:
+    if args.rollout_length_log_path is None:
+        return
+
+    path = Path(args.rollout_length_log_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        for sample in samples:
+            record = {
+                "rollout_id": rollout_id,
+                "index": sample.index,
+                "group_index": sample.group_index,
+                "response_length": sample.effective_response_length,
+                "total_length": len(sample.tokens),
+                "status": sample.status.value,
+            }
+            handle.write(json.dumps(record) + "\n")
 
 
 def compute_metrics_from_samples(args, samples):
