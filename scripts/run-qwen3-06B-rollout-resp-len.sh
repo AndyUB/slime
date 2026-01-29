@@ -1,5 +1,5 @@
 #!/bin/bash
-x=16
+x=512
 y=$((8 * x))
 
 # for rerun the task
