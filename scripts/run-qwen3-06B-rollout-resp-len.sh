@@ -53,7 +53,7 @@ ROLLOUT_ARGS=(
    --num-rollout 1
    --rollout-batch-size "$x"
    --n-samples-per-prompt 8
-   --rollout-max-response-len 32768
+   --rollout-max-response-len 8192
    --rollout-temperature 1
    --global-batch-size "$y"
    --balance-data
