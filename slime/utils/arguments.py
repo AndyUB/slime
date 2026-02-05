@@ -112,6 +112,15 @@ def get_slime_extra_args_provider(add_custom_arguments=None):
 
         def add_train_arguments(parser):
             parser.add_argument(
+                "--training-timing-log-file",
+                type=str,
+                default=None,
+                help=(
+                    "Append training timing results as JSONL to this file. "
+                    "Each run writes a single JSON object with duration and GPU configuration."
+                ),
+            )
+            parser.add_argument(
                 "--train-backend",
                 type=str,
                 choices=["megatron", "fsdp"],

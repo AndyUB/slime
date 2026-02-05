@@ -1,9 +1,12 @@
+import time
+
 import ray
 
 from slime.ray.placement_group import create_placement_groups, create_rollout_manager, create_training_models
 from slime.utils.arguments import parse_args
 from slime.utils.logging_utils import configure_logger
 from slime.utils.misc import should_run_periodic_action
+from slime.utils.timing_utils import append_training_timing
 from slime.utils.tracking_utils import init_tracking
 
 
@@ -29,6 +32,7 @@ def train(args):
         ray.get(rollout_manager.check_weights.remote(action="compare"))
 
     # async train loop.
+    start_time = time.perf_counter()
     rollout_data_next_future = rollout_manager.generate.remote(args.start_rollout_id)
     for rollout_id in range(args.start_rollout_id, args.num_rollout):
         # Sync the last generation
@@ -64,6 +68,8 @@ def train(args):
             ray.get(rollout_manager.eval.remote(rollout_id))
 
     ray.get(rollout_manager.dispose.remote())
+    duration_seconds = time.perf_counter() - start_time
+    append_training_timing(args, duration_seconds, rollout_count=args.num_rollout - args.start_rollout_id)
 
 
 if __name__ == "__main__":
